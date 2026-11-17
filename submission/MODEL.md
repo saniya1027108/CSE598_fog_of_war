@@ -3,6 +3,7 @@
 > This directory starts as a copy of `agents/baseline`. Replace everything below as your agent changes.
 
 
+- **Tournament device:** cpu
 - **Name:** imitation baseline (residual CNN, no search)
 - **Core model:** `model.py` `PolicyNet(in_planes=22, channels=64, blocks=4)`; scores every (from, to) square pair
 - **Parameters:** 314,057 as counted by `python -m fow.params agents/baseline` (312,896 trainable weights plus batch-norm statistics stored in the file)

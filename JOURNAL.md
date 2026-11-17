@@ -53,3 +53,32 @@ Matches (100 games each against the reference bots, seed 1; 200-game head-to-hea
 | Rating (95% interval) | 1200 [1144, 1267] | 1313 [1256, 1386] |
 | Head-to-head score | 100 / 200 | 100 / 200 |
 - **Decision:** the direct match does not favor the new weights. The reference-bot rating is higher. Next is a longer head-to-head before deciding whether this run becomes `entry-1`, then idea 2 (fog-consistent labels).
+
+### 2026-11-16: vote across boards that still fit what was seen
+
+- **Question / hypothesis:** the Nov 14 run showed that five times as many full-board labels did not win a head-to-head. The network may already be fine, and the miss may be that it is asked about one foggy board. Sampling several hidden placements that are still legal given what the agent has seen, and voting with the same network, should beat `submission/` without another training run.
+- **Why this approach:** more of the same imitation recipe had plateaued. A second training run was not worth it before the pre-tournament. This change leaves the 314K weights alone and only changes the decision at play time. No engine is called. Eight placements are drawn from the pieces still unaccounted for, preferring squares where a piece was last seen. Each sample is scored by the baseline network, and the legal move with the most votes is played. A visible enemy king is taken immediately.
+- **Commit:** new agent in `agents/belief-vote/`. Weights and architecture are copied from the baseline. `submission/` was not replaced.
+- **Setup:** all matches used 4 workers on CPU. Two ways of showing a guessed piece to the network were measured. In the first, guessed pieces were written into the memory planes. In the second, they were treated as pieces the agent can see now. The real observation was always included as one of the votes.
+
+| Match | Command settings | Score for belief-vote | Rating |
+|---|---|---:|---|
+| 200 games vs `submission/` | `--workers 4 --seed 2`, memory planes | 100.5 / 200 | opponent −1 [−45, 40] |
+| 100 games vs `bot:greedy` | `--workers 4 --seed 2`, memory planes | 77 / 100 | 1217 [1174, 1264] |
+| 100 games vs `bot:guess-sf-4x500` | `--workers 4 --seed 2`, memory planes | 72 / 100 | same rating as the row above |
+| 40 games vs `submission/` | `--workers 4 --seed 3`, guessed pieces treated as visible | 20.5 / 40 | opponent −7 [−106, 81] |
+
+200 games against `submission/` (`--workers 4 --seed 2`), then the reference-bot match starting underneath:
+
+![200-game head-to-head, belief-vote 100.5/200 against submission](journal/belief-vote-200-partial.png)
+
+The same run after the reference-bot games finished: 77/100 against `bot:greedy`, 72/100 against `bot:guess-sf-4x500`, rating 1217 [1174, 1264].
+
+![Full 4-worker run: head-to-head and both reference bots](journal/belief-vote-200-and-bots.png)
+
+40 games against `submission/` with guessed pieces treated as visible (`--workers 4 --seed 3`): 20.5/40.
+
+![40-game screen, belief-vote 20.5/40 against submission](journal/belief-vote-40.png)
+
+- **Result:** neither encoding separates from the baseline. The reference-bot rating, 1217 [1174, 1264], sits on top of the baseline's 1200 [1144, 1267]. One game in the 200-game match and one in the 40-game match ended by the 100-ply rule; the rest ended by king capture.
+- **Decision:** `submission/` stays the shipped network. Voting over guessed boards did not raise strength, so it will not be the pre-tournament entry. The more-data network remains the only run with a higher reference-bot rating, and it still needs a longer head-to-head before it replaces the entry.

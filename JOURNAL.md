@@ -92,3 +92,23 @@ The same run after the reference-bot games finished: 77/100 against `bot:greedy`
 - **Result:** 882,531 parameters, `fow.validate` passed (max 1.09e8 FLOPs/move). Validation teacher match peaked at **42.2%** (epochs 6–7) before overfitting to **40.9%** at epoch 12 (train loss 1.072). Arena: 77/100 vs `bot:greedy`, 76/100 vs `bot:guess-sf-4x500`, fitted rating **1236 [1178, 1294]**. Head-to-head vs `agents/baseline` was 0/100 because both agents are deterministic and replayed the same two lines.
 - **Decision:** GPU pipeline works and SE-ResNet raised peak validation accuracy (42.2% vs 40.6%), but saving the final epoch caused overfitting and weak-bot data still caps Elo. Next is Phase 2: best-checkpoint saving, richer `features.py`, Value + Belief heads, and DAgger self-play data.
 - **AI help:** Helped with research on how to improve the ELO ratings and implementing SE-ResNet.
+
+
+### 2026-11-27: Phase 2 Multi-Task SE-ResNet (27 Planes) + DAgger v1
+
+- **Question / hypothesis:** adding remaining enemy piece counts (22 → 27 planes), joint Value + Belief auxiliary heads, best-validation checkpoint saving, and DAgger self-play data (`agents/phase1-se`) should eliminate Phase 1 overfitting, raise teacher agreement, and significantly improve Elo while staying under the 1M small-model bonus cap.
+- **Commit:** *(this commit)* — updated `submission/features.py`, `submission/model.py`, `submission/agent.py`, `baselines/imitation/generate_data.py`, `baselines/imitation/train.py`, `scripts/sol/generate_data.sbatch`, and `scripts/sol/train.sbatch`.
+- **Setup:** generated 403,446 DAgger positions across 32 CPU workers (`data/dagger_v1`, self-play with `agents/phase1-se` + reference bots, labelled with Stockfish 16 move, centipawn value, and true hidden enemy board). Trained 12 epochs on 1 Sol GPU (`fow-train-2536712`, batch 512, lr 2e-3, `val_weight=0.5`, `belief_weight=0.5`, ~25s/epoch). Evaluated 100 games each vs `bot:greedy` and `bot:guess-sf-4x500` (`--seed 20`).
+- **Result:** 893,803 parameters (`fow.validate` passed; max 1.10e8 FLOPs/move, 0.0% of budget). Best validation teacher match jumped to **49.6%** (saved at epoch 6). Arena rating rose to **1386 [1321, 1467]** (+150 Elo over Phase 1).
+
+| Metric | Phase 1 (SE-ResNet, 22 planes) | Phase 2 (Multi-Task + DAgger, 27 planes) | Change |
+| :--- | :--- | :--- | :--- |
+| **Dataset** | `data/imitation` (405,337 pos) | `data/dagger_v1` (403,446 pos) | DAgger self-play |
+| **Parameters** | 882,531 | 893,803 | +11,272 (<1M cap) |
+| **Val Teacher Match** | 42.2% peak (40.9% saved) | **49.6%** (best checkpoint saved) | **+7.4%** (+8.7% saved) |
+| **vs. `bot:greedy`** | 77.0 / 100 | **89.0 / 100** | **+12.0** |
+| **vs. `bot:guess-sf-4x500`** | 76.0 / 100 | **88.0 / 100** | **+12.0** |
+| **Arena Rating (95% CI)** | 1236 [1178, 1294] | **1386 [1321, 1467]** | **+150 Elo** |
+| **Max FLOPs / Move** | 1.09e+08 (0.0% budget) | 1.10e+08 (0.0% budget) | +0.01e+08 |
+
+- **Decision:** strong validation and Elo gain (+150 Elo) while keeping the <1M parameter bonus. Next is Phase 3: utilizing the newly trained Value and Belief heads in `submission/agent.py` for neural lookahead search.

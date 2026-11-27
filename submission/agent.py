@@ -1,4 +1,4 @@
-"""SE-ResNet policy agent with immediate visible king-capture override."""
+"""Multi-task SE-ResNet policy agent with 27-plane features and king-capture override."""
 import json
 import os
 import sys
@@ -33,7 +33,9 @@ class Agent:
         for move in obs["legal_moves"]:
             if obs["enemy"].get(move[2:4]) == "K":
                 return move
-        x = torch.from_numpy(encode(obs, self.memory.last_seen)).float().unsqueeze(0).to(self.device)
+        x = torch.from_numpy(
+            encode(obs, self.memory.last_seen, self.memory.remaining())
+        ).unsqueeze(0).to(self.device)
         logits = self.net(x)[0].cpu()
         legal = legal_indices(obs)
         best = max(legal, key=lambda i: logits[i].item())

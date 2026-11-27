@@ -1,20 +1,20 @@
 """Turn an observation (plus memory) into network input, and moves into policy indices.
 
-Board orientation: the board is flipped for Black, so the side to move always plays "up".
-Input planes (22 x 8 x 8):
+Input planes (27 x 8 x 8):
    0-5   your pawns, knights, bishops, rooks, queens, king
    6-11  enemy pieces you can see now (same order)
    12    squares you can see
    13-18 enemy pieces you saw earlier and have not seen move since (memory)
-   19    your kingside castling right (all ones or all zeros)
+   19    your kingside castling right
    20    your queenside castling right
    21    the square where you lost a piece on the opponent's last move
-Moves: index = from_square * 64 + to_square (oriented). Promotions always use the queen.
+   22-26 remaining enemy piece counts (P, N, B, R, Q), normalized to [0, 1]
 """
 import numpy as np
 
 ORDER = "PNBRQK"
-N_PLANES = 22
+MAX_COUNTS = {"P": 8.0, "N": 2.0, "B": 2.0, "R": 2.0, "Q": 1.0}
+N_PLANES = 27
 N_MOVES = 64 * 64
 
 
@@ -26,23 +26,26 @@ def orient(sq: int, color: str) -> int:
     return sq if color == "white" else sq ^ 56
 
 
-def encode(obs: dict, last_seen: dict) -> np.ndarray:
+def encode(obs: dict, last_seen: dict, remaining: dict | None = None) -> np.ndarray:
     c = obs["color"]
-    x = np.zeros((N_PLANES, 64), np.uint8)
+    x = np.zeros((N_PLANES, 64), np.float32)
     for s, t in obs["own"].items():
-        x[ORDER.index(t), orient(sq_index(s), c)] = 1
+        x[ORDER.index(t), orient(sq_index(s), c)] = 1.0
     for s, t in obs["enemy"].items():
-        x[6 + ORDER.index(t), orient(sq_index(s), c)] = 1
+        x[6 + ORDER.index(t), orient(sq_index(s), c)] = 1.0
     for s in obs["visible"]:
-        x[12, orient(sq_index(s), c)] = 1
+        x[12, orient(sq_index(s), c)] = 1.0
     for s, t in last_seen.items():
-        x[13 + ORDER.index(t), orient(sq_index(s), c)] = 1
+        x[13 + ORDER.index(t), orient(sq_index(s), c)] = 1.0
     if obs["castling"]["kingside"]:
-        x[19] = 1
+        x[19] = 1.0
     if obs["castling"]["queenside"]:
-        x[20] = 1
+        x[20] = 1.0
     if obs.get("lost_on"):
-        x[21, orient(sq_index(obs["lost_on"]), c)] = 1
+        x[21, orient(sq_index(obs["lost_on"]), c)] = 1.0
+    if remaining is not None:
+        for i, p in enumerate("PNBRQ"):
+            x[22 + i] = min(1.0, max(0.0, remaining.get(p, 0) / MAX_COUNTS[p]))
     return x.reshape(N_PLANES, 8, 8)
 
 

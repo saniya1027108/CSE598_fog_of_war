@@ -1,6 +1,4 @@
-"""Residual CNN policy with Squeeze-and-Excitation (SE) blocks.
-Output: one score per (from square, to square) pair.
-"""
+"""Multi-task SE-ResNet: policy head + value head + enemy belief head."""
 import torch
 import torch.nn as nn
 
@@ -18,8 +16,7 @@ class SEBlock(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         b, c, _, _ = x.shape
-        w = x.mean(dim=(2, 3))
-        w = self.fc(w).view(b, c, 1, 1)
+        w = self.fc(x.mean(dim=(2, 3))).view(b, c, 1, 1)
         return x * w
 
 
@@ -39,7 +36,7 @@ class Block(nn.Module):
 
 
 class PolicyNet(nn.Module):
-    def __init__(self, in_planes: int = 22, channels: int = 96, blocks: int = 5):
+    def __init__(self, in_planes: int = 27, channels: int = 96, blocks: int = 5):
         super().__init__()
         self.stem = nn.Sequential(
             nn.Conv2d(in_planes, channels, 3, padding=1, bias=False),
@@ -47,8 +44,20 @@ class PolicyNet(nn.Module):
             nn.ReLU(inplace=True),
         )
         self.blocks = nn.Sequential(*[Block(channels) for _ in range(blocks)])
-        self.head = nn.Conv2d(channels, 64, 1)  # channel = destination square
+        self.head = nn.Conv2d(channels, 64, 1)
+        self.value_head = nn.Sequential(
+            nn.Linear(channels, 64),
+            nn.ReLU(inplace=True),
+            nn.Linear(64, 1),
+            nn.Tanh(),
+        )
+        self.belief_head = nn.Conv2d(channels, 7, 1)  # 0=none, 1..6=PNBRQK
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:  # x: [B, in_planes, 8, 8]
-        h = self.head(self.blocks(self.stem(x)))         # [B, to=64, 8, 8 (from)]
-        return h.flatten(2).transpose(1, 2).reshape(x.shape[0], 64 * 64)
+    def forward(self, x: torch.Tensor, return_aux: bool = False):
+        feat = self.blocks(self.stem(x))
+        p = self.head(feat).flatten(2).transpose(1, 2).reshape(x.shape[0], 64 * 64)
+        if not return_aux:
+            return p
+        v = self.value_head(feat.mean(dim=(2, 3))).squeeze(-1)
+        b = self.belief_head(feat).flatten(2)  # [B, 7, 64]
+        return p, v, b

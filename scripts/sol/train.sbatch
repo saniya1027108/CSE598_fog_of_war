@@ -14,7 +14,7 @@ module load mamba/latest
 source activate fow
 
 python baselines/imitation/train.py \
-  --data data/imitation \
+  --data data/dagger_v1 \
   --agent-dir submission \
   --channels 96 \
   --blocks 5 \

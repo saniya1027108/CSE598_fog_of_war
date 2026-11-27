@@ -1,14 +1,28 @@
 #!/bin/bash
-# GPU job: train the imitation policy into submission/.
+# GPU job: train the Phase 1 SE-ResNet policy into submission/.
 #SBATCH -J fow-train
 #SBATCH -q class
-#SBATCH -p general            # partition and QoS names: see ASU Research Computing docs
+#SBATCH -p general
 #SBATCH -G 1
 #SBATCH -c 8
 #SBATCH --mem=64G
-#SBATCH -t 04:00:00
+#SBATCH -t 02:00:00
 #SBATCH -o runs/%x-%j.out
+
+set -euo pipefail
 module load mamba/latest
 source activate fow
-python baselines/imitation/train.py --data data/imitation --agent-dir submission --epochs 10 --device cuda
+
+python baselines/imitation/train.py \
+  --data data/imitation \
+  --agent-dir submission \
+  --channels 96 \
+  --blocks 5 \
+  --epochs 12 \
+  --batch 512 \
+  --lr 2e-3 \
+  --seed 0 \
+  --device cuda
+
+python -m fow.params submission
 python -m fow.validate submission --device cuda

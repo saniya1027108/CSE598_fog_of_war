@@ -1,8 +1,4 @@
-"""Baseline agent: a small CNN that imitates full-board Stockfish, playing from the fog.
-
-It keeps a memory of enemy pieces it has seen, encodes the observation (features.py), scores
-every move with the network (model.py) and plays the highest-scoring legal move. No search.
-"""
+"""SE-ResNet policy agent with immediate visible king-capture override."""
 import json
 import os
 import sys
@@ -34,6 +30,9 @@ class Agent:
     @torch.no_grad()
     def act(self, obs: dict) -> str:
         self.memory.update(obs)
+        for move in obs["legal_moves"]:
+            if obs["enemy"].get(move[2:4]) == "K":
+                return move
         x = torch.from_numpy(encode(obs, self.memory.last_seen)).float().unsqueeze(0).to(self.device)
         logits = self.net(x)[0].cpu()
         legal = legal_indices(obs)

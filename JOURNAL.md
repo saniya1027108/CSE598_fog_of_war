@@ -82,3 +82,13 @@ The same run after the reference-bot games finished: 77/100 against `bot:greedy`
 
 - **Result:** neither encoding separates from the baseline. The reference-bot rating, 1217 [1174, 1264], sits on top of the baseline's 1200 [1144, 1267]. One game in the 200-game match and one in the 40-game match ended by the 100-ply rule; the rest ended by king capture.
 - **Decision:** `submission/` stays the shipped network. Voting over guessed boards did not raise strength, so it will not be the pre-tournament entry. The more-data network remains the only run with a higher reference-bot rating, and it still needs a longer head-to-head before it replaces the entry.
+
+
+### 2026-11-27: Phase 1 SE-ResNet (882K) on Sol GPU
+
+- **Question / hypothesis:** scaling the trunk from 314K (`channels=64, blocks=4`) to ~882K (`channels=96, blocks=5` with Squeeze-and-Excitation blocks) and adding an immediate visible king-capture override should improve validation teacher agreement and Elo while staying under the 1M small-model bonus cap.
+- **Commit:** *(will be this commit)* — updated `submission/model.py`, `submission/agent.py`, and `scripts/sol/train.sbatch`.
+- **Setup:** regenerated 405,337 positions (32 shards) on Sol CPUs using Stockfish 16 (`fow-data-2530880`). Trained 12 epochs on 1 Sol GPU (`fow-train-2531172`, batch 512, lr 2e-3, ~9s/epoch, <0.05 GPU-hours). Evaluated 100 games each vs `bot:greedy`, `bot:guess-sf-4x500`, and `agents/baseline` (`--seed 10`).
+- **Result:** 882,531 parameters, `fow.validate` passed (max 1.09e8 FLOPs/move). Validation teacher match peaked at **42.2%** (epochs 6–7) before overfitting to **40.9%** at epoch 12 (train loss 1.072). Arena: 77/100 vs `bot:greedy`, 76/100 vs `bot:guess-sf-4x500`, fitted rating **1236 [1178, 1294]**. Head-to-head vs `agents/baseline` was 0/100 because both agents are deterministic and replayed the same two lines.
+- **Decision:** GPU pipeline works and SE-ResNet raised peak validation accuracy (42.2% vs 40.6%), but saving the final epoch caused overfitting and weak-bot data still caps Elo. Next is Phase 2: best-checkpoint saving, richer `features.py`, Value + Belief heads, and DAgger self-play data.
+- **AI help:** Helped with research on how to improve the ELO ratings and implementing SE-ResNet.

@@ -17,6 +17,6 @@ export STOCKFISH=${STOCKFISH:?set STOCKFISH to your Stockfish binary}
 python baselines/imitation/generate_data.py \
   --games 20000 \
   --workers 32 \
-  --out data/dagger_v1 \
-  --selfplay-agent agents/phase1-se \
-  --seed ${SEED:-1}
+  --out data/dagger_v2 \
+  --selfplay-agent agents/phase2-policy \
+  --seed ${SEED:-2}

@@ -112,3 +112,37 @@ The same run after the reference-bot games finished: 77/100 against `bot:greedy`
 | **Max FLOPs / Move** | 1.09e+08 (0.0% budget) | 1.10e+08 (0.0% budget) | +0.01e+08 |
 
 - **Decision:** strong validation and Elo gain (+150 Elo) while keeping the <1M parameter bonus. Next is Phase 3: utilizing the newly trained Value and Belief heads in `submission/agent.py` for neural lookahead search.
+
+### 2026-11-28: Phase 3 Neural Lookahead Ablation & DAgger v2 (913K Positions)
+
+#### Part A: 1-Ply Belief-Sampled Lookahead Ablation
+- **Question / hypothesis:** using the trained Value and Belief heads in `submission/agent.py` for 1-ply belief-sampled lookahead (Idea 3 from `PLAN.md`) should avoid hidden king-capture blunders and improve Elo over policy-only play.
+- **Setup:** tested 1-ply lookahead on the Phase 2 weights (`893,803` params) with deterministic seeded sampling (`fow.validate` passed; max `2.75e+09` FLOPs/move, 0.3% of budget). Evaluated 100 games each vs `bot:greedy` and `bot:guess-sf-4x500` (`--seed 20`) across two hyperparameter settings.
+- **Result:**
+
+| Variant | vs. `bot:greedy` | vs. `bot:guess-sf-4x500` | Arena Rating (95% CI) |
+| :--- | ---: | ---: | ---: |
+| Phase 2 (Policy-only) | 89.0 / 100 | 88.0 / 100 | 1386 [1321, 1467] |
+| Phase 3 (`w=1.5, M=4, K=6`) | 87.0 / 100 | 86.0 / 100 | 1354 [1296, 1440] |
+| Phase 3 (`w=0.35, M=8, K=4`) | 90.0 / 100 | 87.0 / 100 | 1386 [1326, 1493] |
+
+- **Decision:** the confidence intervals completely overlap and policy-only is faster and simpler, so I reverted `submission/agent.py` to the Phase 2 policy-only version.
+
+---
+
+#### Part B: DAgger v2 (Combined 913K Positions)
+- **Question / hypothesis:** generating a second DAgger round (`data/dagger_v2`) using the stronger 1386 Elo `agents/phase2-policy` and training on the combined dataset (`dagger_v1` + `dagger_v2`) should raise teacher agreement and Elo against stronger opponents.
+- **Commit:** *(this commit)* — updated `submission/weights/model.safetensors`, `scripts/sol/generate_data.sbatch`, and `scripts/sol/train.sbatch`.
+- **Setup:** generated 20,000 DAgger v2 games on 32 Sol CPUs (`fow-dagger-2667066`, `--seed 2`) and combined with `dagger_v1` via symlinks (`data/dagger_all`: **913,562 positions**, 64 shards, 867,884 train / 45,678 val). Trained 15 epochs on 1 Sol GPU (`fow-train-2667175`, ~24s/epoch). Evaluated 100 games each vs `bot:greedy`, `bot:guess-sf-4x500`, and `bot:guess-sf-16x1000` (`--seed 20`).
+- **Result:** 893,803 parameters (`fow.validate` passed; max `1.10e+08` FLOPs/move, 0.0% of budget). Best validation teacher match rose to **51.8%** (saved at epoch 9). Against the strongest reference bot (`bot:guess-sf-16x1000`, 1225 Elo), DAgger v2 jumped **+107 Elo** over Phase 2.
+
+| Metric | Phase 2 (DAgger v1, 403K) | DAgger v2 (Combined, 913K) | Change |
+| :--- | ---: | ---: | ---: |
+| **Val Teacher Match** | 49.6% | **51.8%** | **+2.2%** |
+| **vs. `bot:greedy` (1000)** | 89.0 / 100 | **93.0 / 100** | **+4.0** |
+| **vs. `bot:guess-sf-4x500` (1060)** | **88.0 / 100** | 83.0 / 100 | -5.0 |
+| **vs. `bot:guess-sf-16x1000` (1225)** | 67.0 / 100 | **79.0 / 100** | **+12.0** |
+| **Elo vs. `guess-sf-16x1000` (95% CI)** | 1348 [1281, 1416] | **1455 [1389, 1526]** | **+107 Elo** |
+| **Parameters** | 893,803 | 893,803 | 0 (<1M cap) |
+
+- **Decision:** lock in DAgger v2 weights in `submission/` as the current best model (**1455 Elo** vs `bot:guess-sf-16x1000`, <1M parameter bonus intact). 

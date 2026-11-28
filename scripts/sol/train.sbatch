@@ -14,11 +14,11 @@ module load mamba/latest
 source activate fow
 
 python baselines/imitation/train.py \
-  --data data/dagger_v1 \
+  --data data/dagger_all \
   --agent-dir submission \
   --channels 96 \
   --blocks 5 \
-  --epochs 12 \
+  --epochs 15 \
   --batch 512 \
   --lr 2e-3 \
   --seed 0 \

@@ -146,3 +146,15 @@ The same run after the reference-bot games finished: 77/100 against `bot:greedy`
 | **Parameters** | 893,803 | 893,803 | 0 (<1M cap) |
 
 - **Decision:** lock in DAgger v2 weights in `submission/` as the current best model (**1455 Elo** vs `bot:guess-sf-16x1000`, <1M parameter bonus intact). 
+
+#### Part C: HL-Gauss Distributional Value Head + 2-Ply Belief-Sampled Search Ablation
+- **Question / hypothesis:** replacing scalar MSE with a 31-bin HL-Gauss distributional value head and running a 2-ply belief-sampled minimax search (`top_k=4`, `M=6` sampled boards, `opp_top_r=2` replies, `value_weight=0.6`) should improve value calibration and tactical play over policy-only inference while staying under the 1M parameter cap.
+- **Setup:** modified `submission/model.py` to output 31 categorical value bins over `[-1, 1]` and retrained for 15 epochs on `data/dagger_all` (913,562 positions, `fow-train-2667542`). Implemented 2-ply belief-sampled search in `submission/agent.py` using `net.expected_value()` and validated determinism/FLOPs (`fow.validate` passed; 895,784 params; max `7.92e+09` FLOPs/move, 0.8% of budget). Evaluated 100 games vs `bot:guess-sf-16x1000` (`--seed 20`).
+- **Result:**
+
+| Variant | Val Match | vs. `bot:guess-sf-16x1000` | Arena Rating (95% CI) | Params | Max FLOPs |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| DAgger v2 (Policy-only) | **51.8%** | **79.0 / 100** | **1455 [1389, 1526]** | 893,803 | 0.0% |
+| HL-Gauss + 2-Ply Search | 51.5% | 73.0 / 100 | 1398 [1332, 1476] | 895,784 | 0.8% |
+
+- **Decision:** HL-Gauss cross-entropy slightly reduced policy validation accuracy (51.8% -> 51.5%) due to trunk capacity trade-offs, and pessimistic minimax backup over sampled hidden boards underperformed policy-only play by 57 Elo. Reverted `submission/` and `baselines/imitation/train.py` to lock in the **DAgger v2 policy-only** champion (**1455 Elo** vs `bot:guess-sf-16x1000`, **893,803 parameters**).

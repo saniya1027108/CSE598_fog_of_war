@@ -158,3 +158,38 @@ The same run after the reference-bot games finished: 77/100 against `bot:greedy`
 | HL-Gauss + 2-Ply Search | 51.5% | 73.0 / 100 | 1398 [1332, 1476] | 895,784 | 0.8% |
 
 - **Decision:** HL-Gauss cross-entropy slightly reduced policy validation accuracy (51.8% -> 51.5%) due to trunk capacity trade-offs, and pessimistic minimax backup over sampled hidden boards underperformed policy-only play by 57 Elo. Reverted `submission/` and `baselines/imitation/train.py` to lock in the **DAgger v2 policy-only** champion (**1455 Elo** vs `bot:guess-sf-16x1000`, **893,803 parameters**).
+
+---
+
+### 2026-11-29: KL-Anchored Self-Play PPO (RL-v1 & RL-v2) & Info-Gain Ablation
+
+#### Part A: RL-v1 (KL-Anchored Self-Play PPO)
+- **Question / hypothesis:** fine-tuning the 893,803-parameter DAgger v2 policy (`agents/pre-rl`, 1455 Elo) with KL-anchored PPO against a mix of frozen self, current self, and `bot:guess-sf-4x500` should improve Fog-of-War tactical play beyond supervised imitation without policy collapse.
+- **Setup:** implemented `scripts/rl_finetune.py` (using `spawn` multiprocessing to avoid CUDA fork deadlocks) and ran 30 iterations × 64 games (~1,920 games, `fow-rl-2708977`) on 1 Sol GPU + 8 CPUs (`lr=5e-5`, `kl_coef=0.08`, opponent mix: 50% frozen ref, 25% self-play, 25% `bot:guess-sf-4x500`). Evaluated 100 games vs `bot:guess-sf-16x1000` (`--seed 20`).
+- **Result:** value loss dropped from `0.58` to `0.39` with KL staying tightly bounded (`0.02–0.06`). Arena score jumped to **83.0 / 100** (**1500 Elo [1416, 1587]**), a **+45 Elo** gain over DAgger v2.
+- **Decision:** validated (`893,803` params) and froze checkpoint as `agents/rl-v1`.
+
+---
+
+#### Part B: RL-v2 (Moving-Magnet KL PPO + Rolling Opponent Pool + Material Shaping)
+- **Question / hypothesis:** scaling PPO from `agents/rl-v1` with a rolling pool of past checkpoints (preventing strategic cycling), a stronger curriculum (`bot:guess-sf-16x1000`), light material reward shaping (`±0.015` per pawn-equivalent), and periodic KL-anchor refreshes ("moving magnet") should push Elo significantly past 1500.
+- **Commit:** *(this commit)* — updated `submission/weights/model.safetensors`, `scripts/rl_finetune.py`, `scripts/sol/rl.sbatch`, and `journal.md`.
+- **Setup:** trained 120 iterations × 128 games (15,360 games, `fow-rl-v2-2709814`, reproduced on `fow-rl-v2-2710582`) on 1 Sol GPU + 8 CPUs (~15 min). Opponent mix: 35% rolling pool (last 5 snapshots, updated every 20 iters), 25% current self, 20% `bot:guess-sf-4x500`, 20% `bot:guess-sf-16x1000`. Cosine LR decay (`5e-5 -> 1e-5`), `kl_coef=0.06` with anchor refresh every 40 iters, `shape_coef=0.015`, `gamma=0.995`, `lam=0.95`.
+- **Result:** `fow.validate` passed (**893,803 parameters**, max `1.10e+08` FLOPs/move, 0.0% of budget). Beat `agents/rl-v1` **100.0 / 100** (`--seed 21`). Scored **90.0 / 100** (**1606 Elo [1500, 1734]**) on a 100-game eval vs `bot:guess-sf-16x1000` (`--seed 20`). Re-evaluated on a 200-game benchmark to tighten the confidence interval, achieving **175.0 / 200 (87.5%)** (**1563 Elo [1482, 1637]**).
+
+| Checkpoint | Method | vs. `bot:guess-sf-16x1000` | Arena Elo (95% CI) | Params |
+| :--- | :--- | ---: | ---: | ---: |
+| `agents/dagger-v2` | Supervised DAgger v2 (913K pos) | 79.0 / 100 (79.0%) | 1455 [1389, 1526] | 893,803 |
+| `agents/rl-v1` | KL-PPO (30 iters × 64 games) | 83.0 / 100 (83.0%) | 1500 [1416, 1587] | 893,803 |
+| `agents/rl-v2` | Moving-magnet KL-PPO (100-game eval) | 90.0 / 100 (90.0%) | 1606 [1500, 1734] | 893,803 |
+| **`agents/rl-v2-1563`** | **Moving-magnet KL-PPO (200-game eval)** | **175.0 / 200 (87.5%)** | **1563 [1482, 1637]** | **893,803** |
+
+- **Decision:** lock in `submission/` and freeze as `agents/rl-v2-1563` (**1563 Elo** on 200 games, **+108 Elo** over DAgger v2, <1M parameter bonus intact). Adopt 200-game benchmarks (`--games 200`) going forward to reduce Elo variance.
+
+---
+
+#### Part C: Inference-Time Information-Gain Tie-Breaker Ablation
+- **Question / hypothesis:** adding a zero-parameter inference-time information-gain tie-breaker ($s(a) = \pi_{\text{prior}}(a \mid o_t) + \lambda I(a)$, $\lambda = 0.03$) over the top-5 policy candidates in `submission/agent.py` should improve fog-clearing decisions without hurting tactics.
+- **Setup:** modified `submission/agent.py` to score top-5 moves by softmax probability plus normalized newly revealed hidden squares when the top-2 probability margin was `< 0.15`. Validated determinism (`fow.validate` passed; 893,803 params; 0.0% FLOPs) and evaluated 100 games vs `bot:guess-sf-16x1000` (`--seed 20`).
+- **Result:** win rate dropped to **81.0 / 100** (**1476 Elo [1398, 1570]**).
+- **Decision:** hand-crafted scouting bonuses without lookahead search nudged pieces into unsafe squares and overrode the RL policy's learned safety. Reverted `submission/agent.py` to pure `argmax` policy + visible king-capture override.

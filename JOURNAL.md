@@ -193,3 +193,32 @@ The same run after the reference-bot games finished: 77/100 against `bot:greedy`
 - **Setup:** modified `submission/agent.py` to score top-5 moves by softmax probability plus normalized newly revealed hidden squares when the top-2 probability margin was `< 0.15`. Validated determinism (`fow.validate` passed; 893,803 params; 0.0% FLOPs) and evaluated 100 games vs `bot:guess-sf-16x1000` (`--seed 20`).
 - **Result:** win rate dropped to **81.0 / 100** (**1476 Elo [1398, 1570]**).
 - **Decision:** hand-crafted scouting bonuses without lookahead search nudged pieces into unsafe squares and overrode the RL policy's learned safety. Reverted `submission/agent.py` to pure `argmax` policy + visible king-capture override.
+
+### 2026-12-01: Gated Belief-Conditioned Policy and Iterative WARP RL
+
+### Architecture Upgrade (Option 3: Gated Belief Fusion)
+- **Motivation:** Pure trunk scaling plateaued under the 1M parameter budget. To exploit hidden-state predictions directly in move selection without blowing the parameter cap, we added a learned gated belief-fusion module (`belief_proj` + `belief_gate`, +45,408 params) on top of the 893,803-param SE-ResNet trunk (`channels=96, blocks=5`), bringing the total to **939,211 parameters** (~1.01e+08 mean FLOPs/move, 0.0% of the 1e+12 budget).
+- **Zero-Init Transfer (Stage A):** Transferred all 893,803 weights from `agents/rl-soup-1563` and zero-initialized the final `belief_proj` layer so the policy starts identically at 1563 Elo (`agents/belief-init`).
+
+### Stage B: Distillation & Belief Re-alignment
+- Trained for 4 epochs on `data/dagger_all` (867,884 train / 45,678 val positions) with differential learning rates (`lr_new=3e-4`, `lr_trunk=5e-5`), KL distillation against `agents/rl-soup-1563`, and auxiliary value/belief supervision (`agents/belief-distilled`).
+- **Result:** `tr_kl=0.0104`, `tr_belief=0.1748`, `val_loss=0.1844`, **91.1% teacher agreement**.
+
+### Stage C & D: Iterative RL + WARP Weight Averaging
+All RL rounds used PPO with `--shape-coef 0.015`, `--kl-coef 0.06`, `--kl-refresh 40`, and 128 games/iter:
+
+| Checkpoint | Method / Recipe | Benchmark (`bot:guess-sf-16x1000`) | Win Score | Elo (95% CI) |
+| :--- | :--- | :--- | :--- | :--- |
+| `agents/rl-soup-1563` | 894K baseline soup | 200 games (seed 20) | 175.0 / 200 | 1563 |
+| `agents/belief-rl-1579` | RL Round 1 (`belief-distilled`, 150 iters, `lr=3e-5`, seed 500) | 200 games (seed 20) | 177.0 / 200 | **1579** `[1513, 1674]` |
+| `rl1 + best` soup | 50/50 soup of `belief-rl-1579` + `belief-rl-best` (different KL basins) | 200 games (seed 20) | 167.0 / 200 | 1506 `[1460, 1579]` (reverted) |
+| `agents/belief-rl2-1588` | RL Round 2 (`belief-rl-1579`, 120 iters, `lr=2e-5`, seed 600) | 200 games (seed 20) | 178.0 / 200 | **1588** `[1500, 1674]` |
+| `agents/belief-soup-1606` | Same-basin 50/50 WARP soup (`1579` + `1588`) | 200 games (seed 20) | 180.0 / 200 | **1606** `[1540, 1687]` |
+| `agents/belief-soup-1606` | Fresh-seed confirmation | 400 games (seed 99) | 356.0 / 400 | **1588** `[1533, 1649]` |
+| `agents/belief-rl3-1681` | **Iterative WARP Round 3** (`belief-soup-1606`, 100 iters, `lr=1.5e-5`, seed 700) | 400 games (seed 99) | **373.0 / 400** | **1681** `[1632, 1745]` |
+| `soup-1606 + rl3` soup | 50/50 soup of `belief-soup-1606` + `belief-rl3-1681` | 400 games (seed 99) | 354.0 / 400 | 1579 `[1533, 1643]` (reverted) |
+
+### Key Takeaways & Final Freeze
+- **Gated belief fusion + iterative WARP** lifted performance by **+118 Elo** over the 894K champion (`1563 -> 1681 Elo`, 93.25% win rate over 400 games on seed 99).
+- Same-basin weight averaging (`1579 + 1588 -> 1606`) created a stronger initialization for Round 3, which then jumped +93 Elo on the 400-game benchmark; averaging across distant basins (`rl1 + early best` or `1606 + 1681`) degraded performance and was reverted.
+- **Frozen tournament submission:** `submission/` locked to `agents/belief-rl3-1681` (939,211 params, validated `VALID`).

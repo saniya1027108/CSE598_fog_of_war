@@ -1,4 +1,4 @@
-"""Multi-task SE-ResNet: policy head + value head + enemy belief head."""
+"""Multi-task SE-ResNet with Gated Belief-Conditioned Policy Fusion."""
 import torch
 import torch.nn as nn
 
@@ -53,11 +53,27 @@ class PolicyNet(nn.Module):
         )
         self.belief_head = nn.Conv2d(channels, 7, 1)  # 0=none, 1..6=PNBRQK
 
+        # Gated Belief Fusion (zero-init output so H' = H at step 0)
+        self.belief_proj = nn.Sequential(
+            nn.Conv2d(7, 48, 3, padding=1),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(48, channels, 3, padding=1),
+        )
+        self.belief_gate = nn.Conv2d(7, channels, 1)
+
+        nn.init.zeros_(self.belief_proj[-1].weight)
+        nn.init.zeros_(self.belief_proj[-1].bias)
+
     def forward(self, x: torch.Tensor, return_aux: bool = False):
         feat = self.blocks(self.stem(x))
-        p = self.head(feat).flatten(2).transpose(1, 2).reshape(x.shape[0], 64 * 64)
+        b_logits = self.belief_head(feat)              # [B, 7, 8, 8]
+        b_probs = torch.softmax(b_logits, dim=1)       # [B, 7, 8, 8]
+        gate = torch.sigmoid(self.belief_gate(b_probs))
+        fused = feat + gate * self.belief_proj(b_probs)
+
+        p = self.head(fused).flatten(2).transpose(1, 2).reshape(x.shape[0], 64 * 64)
         if not return_aux:
             return p
         v = self.value_head(feat.mean(dim=(2, 3))).squeeze(-1)
-        b = self.belief_head(feat).flatten(2)  # [B, 7, 64]
+        b = b_logits.flatten(2)                        # [B, 7, 64]
         return p, v, b

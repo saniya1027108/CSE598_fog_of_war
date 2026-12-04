@@ -1,6 +1,6 @@
 #!/bin/bash
-# GPU job: train the Phase 1 SE-ResNet policy into submission/.
-#SBATCH -J fow-train
+# GPU job: train the 980K SE-ResNet policy (channels=92, blocks=6) into submission/.
+#SBATCH -J fow-train-980k
 #SBATCH -q class
 #SBATCH -p general
 #SBATCH -G 1
@@ -16,8 +16,8 @@ source activate fow
 python baselines/imitation/train.py \
   --data data/dagger_all \
   --agent-dir submission \
-  --channels 96 \
-  --blocks 5 \
+  --channels 92 \
+  --blocks 6 \
   --epochs 15 \
   --batch 512 \
   --lr 2e-3 \

@@ -222,3 +222,10 @@ All RL rounds used PPO with `--shape-coef 0.015`, `--kl-coef 0.06`, `--kl-refres
 - **Gated belief fusion + iterative WARP** lifted performance by **+118 Elo** over the 894K champion (`1563 -> 1681 Elo`, 93.25% win rate over 400 games on seed 99).
 - Same-basin weight averaging (`1579 + 1588 -> 1606`) created a stronger initialization for Round 3, which then jumped +93 Elo on the 400-game benchmark; averaging across distant basins (`rl1 + early best` or `1606 + 1681`) degraded performance and was reverted.
 - **Frozen tournament submission:** `submission/` locked to `agents/belief-rl3-1681` (939,211 params, validated `VALID`).
+
+
+### 2026-12-01: Final Polish - Iterative WARP Round 4 (1681 -> 1688 Elo)
+- **RL Round 4 (`agents/belief-rl4-1688`):** Initialized from `agents/belief-rl3-1681`, trained for 100 iters (`lr=1e-5 -> 1e-6`, `--shape-coef 0.015`, `--kl-coef 0.06`, `--kl-refresh 40`, seed 800).
+  - **400-game benchmark (seed 99):** **374.0 / 400 (93.5% win rate)**, **1688 Elo** `[1627, 1755]`.
+- **50/50 Soup (`1681` + `1688`):** Scored 368.0 / 400 (**1649 Elo** `[1588, 1710]`); reverted in favor of `belief-rl4-1688`.
+- **Final Frozen Submission (Dec 4 Freeze):** `submission/` locked to `agents/belief-rl4-1688` (939,211 params, validated `VALID`).

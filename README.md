@@ -1,5 +1,16 @@
 # Fog-of-War Chess: CSE 598 Final Project (Fall 2026)
 
+## Final Submission
+
+- **Frozen entry release:** `entry-1`
+- **Frozen entry commit SHA:** `76c6d7f` *(later commits update only the report and documentation)*
+- **Model:** `belief-rl4-1688` (939,211 parameters, declared tournament device: `cpu`; see [submission/MODEL.md](submission/MODEL.md))
+- **Run & validate:** see [Quick start](#4-quick-start) (`python -m fow.validate submission --device cpu`)
+- **Reproduce from scratch:** [REPRODUCE.md](REPRODUCE.md) and [reproduce.sh](reproduce.sh)
+- **Report & records:** [report.pdf](report.pdf), [JOURNAL.md](JOURNAL.md), and [AI_USE.md](AI_USE.md)
+
+---
+
 > **Your task:** train a small neural network that plays chess when it can't see most of the board.
 > Agents play each other in two tournaments, and the strongest small models win.
 

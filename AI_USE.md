@@ -10,6 +10,7 @@ List every AI assistant or coding agent you used for this project. Keep it curre
 | Gemini | Research on implementing ResNet for improving Phase1 | Pre-tournament work improvement | `agents/belief-vote/`, `submission/` |
 | Gemini | Research on 2-round Dagger training | Tournament submission | `agents/belief-vote/`, `submission/` |
 | Gemini | Research on RL methods for training | Tournament submission | `agents/belief-rl-..`, `submission/` |
+| Claude | Help in drafting the Project Report | Last submission | `report.pdf`
 
 
 
